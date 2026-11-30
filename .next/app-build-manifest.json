@@ -16,35 +16,10 @@
       "static/chunks/main-app.js",
       "static/chunks/app/(auth)/login/page.js"
     ],
-    "/api/auth/login/route": [
+    "/(auth)/forgot-password/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
-      "static/chunks/app/api/auth/login/route.js"
-    ],
-    "/(tenant)/[tenantSlug]/layout": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(tenant)/[tenantSlug]/layout.js"
-    ],
-    "/(tenant)/[tenantSlug]/dashboard/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(tenant)/[tenantSlug]/dashboard/page.js"
-    ],
-    "/(tenant)/[tenantSlug]/settings/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(tenant)/[tenantSlug]/settings/page.js"
-    ],
-    "/(tenant)/[tenantSlug]/kitchen/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(tenant)/[tenantSlug]/kitchen/page.js"
-    ],
-    "/(tenant)/[tenantSlug]/sales/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(tenant)/[tenantSlug]/sales/page.js"
+      "static/chunks/app/(auth)/forgot-password/page.js"
     ]
   }
 }

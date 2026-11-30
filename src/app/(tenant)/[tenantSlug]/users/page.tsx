@@ -26,6 +26,7 @@ export default async function TenantUsersPage({
         id: m.id,
         fullName: m.user.fullName,
         email: m.user.email,
+        phone: m.user.phone,
         roleName: m.role.name,
         roleCode: m.role.code,
         status: m.status,

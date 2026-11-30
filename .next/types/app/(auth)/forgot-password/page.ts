@@ -1,8 +1,8 @@
-// File: C:\Users\GTEIT\OneDrive\Documents\Sistema Proyecto\src\app\(tenant)\[tenantSlug]\dashboard\page.tsx
-import * as entry from '../../../../../../src/app/(tenant)/[tenantSlug]/dashboard/page.js'
+// File: C:\Users\GTEIT\OneDrive\Documents\Sistema Proyecto\src\app\(auth)\forgot-password\page.tsx
+import * as entry from '../../../../../src/app/(auth)/forgot-password/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 
-type TEntry = typeof import('../../../../../../src/app/(tenant)/[tenantSlug]/dashboard/page.js')
+type TEntry = typeof import('../../../../../src/app/(auth)/forgot-password/page.js')
 
 type SegmentParams<T extends Object = any> = T extends Record<string, any>
   ? { [K in keyof T]: T[K] extends string ? string | string[] | undefined : never }

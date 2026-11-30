@@ -11,6 +11,7 @@ export interface TenantUserRow {
   id: string;
   fullName: string;
   email: string;
+  phone: string | null;
   roleName: string;
   roleCode: string;
   status: string;
@@ -39,6 +40,7 @@ export function UsersClient({
   users: TenantUserRow[];
 }) {
   const [editingUser, setEditingUser] = useState<TenantUserRow | null>(null);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [isPending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -51,6 +53,7 @@ export function UsersClient({
       setFeedback(res);
       if (res.ok && editingUser) {
         setEditingUser(null);
+        setShowNewPassword(false);
       }
     });
   }
@@ -120,7 +123,41 @@ export function UsersClient({
               <option value="ACCOUNTANT_FINANCE">Contador / Finanzas</option>
             </select>
           </div>
-          {!editingUser && (
+          <div>
+            <label className="block text-xs font-medium text-slate-600 mb-1">
+              Teléfono (opcional, para recuperación de acceso)
+            </label>
+            <input
+              name="phone"
+              type="tel"
+              defaultValue={editingUser?.phone ?? ''}
+              placeholder="Ej. +505 8888-0000"
+              className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          {editingUser ? (
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Nueva contraseña (opcional, mínimo 6 caracteres)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  name="newPassword"
+                  type={showNewPassword ? 'text' : 'password'}
+                  minLength={6}
+                  placeholder="Dejar vacío para no cambiarla"
+                  className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((prev) => !prev)}
+                  className="px-3 py-2 rounded-md border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                >
+                  {showNewPassword ? 'Ocultar' : 'Ver'}
+                </button>
+              </div>
+            </div>
+          ) : (
             <>
               <div>
                 <label className="block text-xs font-medium text-slate-600 mb-1">Correo electrónico *</label>
@@ -178,6 +215,7 @@ export function UsersClient({
               <tr>
                 <th className="px-4 py-3">Nombre</th>
                 <th className="px-4 py-3">Correo</th>
+                <th className="px-4 py-3">Teléfono</th>
                 <th className="px-4 py-3">Rol Asignado</th>
                 <th className="px-4 py-3">Estado</th>
                 <th className="px-4 py-3 text-right">Acciones</th>
@@ -186,7 +224,7 @@ export function UsersClient({
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {users.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
                     No hay usuarios asignados todavía a esta empresa.
                   </td>
                 </tr>
@@ -197,6 +235,7 @@ export function UsersClient({
                     <tr key={u.id} className={`hover:bg-slate-50 ${isActive ? '' : 'opacity-65'}`}>
                       <td className="px-4 py-3 font-medium">{u.fullName}</td>
                       <td className="px-4 py-3 font-mono text-xs">{u.email}</td>
+                      <td className="px-4 py-3 font-mono text-xs">{u.phone ?? '—'}</td>
                       <td className="px-4 py-3">
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800">
                           {u.roleName}
@@ -220,6 +259,7 @@ export function UsersClient({
                             disabled={isPending}
                             onClick={() => {
                               setFeedback(null);
+                              setShowNewPassword(false);
                               setEditingUser(u);
                               requestAnimationFrame(() => {
                                 formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });

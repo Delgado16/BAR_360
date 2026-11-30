@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo, useState, useTransition } from 'react';
+import React, { useEffect, useMemo, useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   createPosSaleAction,
   saveTableDraftAction,
@@ -108,6 +109,7 @@ export function SalesClient({
   paymentMethods: Array<{ id: string; name: string }>;
   accounts: Array<{ id: string; name: string }>;
 }) {
+  const router = useRouter();
   const [posOpen, setPosOpen] = useState(true);
   const [customTables, setCustomTables] = useState<string[]>(() => {
     const known = new Set(DEFAULT_BAR_TABLES);
@@ -132,6 +134,19 @@ export function SalesClient({
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [activeReceipt, setActiveReceipt] = useState<ThermalReceiptData | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!posOpen) return;
+    const timer = setInterval(() => {
+      router.refresh();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [posOpen, router]);
+
+  const readyDrafts = useMemo(
+    () => openDrafts.filter((d) => d.kitchenStatus === 'READY'),
+    [openDrafts],
+  );
 
   const defaultTaxId = taxProfiles[0]?.id ?? '';
 
@@ -320,6 +335,10 @@ export function SalesClient({
         })),
       });
       setFeedback(res);
+      if (res.ok) {
+        if (res.draftId) setActiveDraftId(res.draftId);
+        router.refresh();
+      }
     });
   }
 
@@ -391,6 +410,7 @@ export function SalesClient({
         setKitchenNote('');
         setKitchenStatus('PENDING');
         setSelectedTable('Barra / Directo');
+        router.refresh();
       }
     });
   }
@@ -414,6 +434,10 @@ export function SalesClient({
     startTransition(async () => {
       const res = await seedBarCatalogAction(tenantSlug);
       setFeedback(res);
+      if (res.ok) {
+        if (res.draftId) setActiveDraftId(res.draftId);
+        router.refresh();
+      }
     });
   }
 
@@ -470,6 +494,43 @@ export function SalesClient({
 
       {posOpen ? (
         <div className="space-y-4">
+          {/* Pedidos / Servicios Listos desde Cocina */}
+          {readyDrafts.length > 0 && (
+            <div className="rounded-xl border-2 border-emerald-400 bg-emerald-50 dark:bg-emerald-950/30 p-4 shadow-sm space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-900 dark:text-emerald-200">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Pedidos / Servicios Listos para Cobrar ({readyDrafts.length})
+                </div>
+                <span className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                  Haz clic en un pedido para cargarlo y cobrarlo
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {readyDrafts.map((ready) => (
+                  <button
+                    key={ready.id}
+                    type="button"
+                    onClick={() => selectTable(ready.tableName)}
+                    className={`px-3 py-2 rounded-lg text-xs font-bold border transition-all flex items-center gap-2 ${
+                      selectedTable === ready.tableName
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                        : 'bg-white text-emerald-900 border-emerald-400 hover:bg-emerald-100'
+                    }`}
+                  >
+                    <span>✓ {ready.tableName}{ready.tableAlias ? ` (${ready.tableAlias})` : ''}</span>
+                    <span className="font-mono">
+                      • {currencySymbol} {ready.grandTotal.toFixed(0)}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px]">
+                      LISTO
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Selector Visual de Mesas y Barra */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
@@ -503,6 +564,8 @@ export function SalesClient({
               {customTables.map((table) => {
                 const draft = openDrafts.find((d) => d.tableName === table);
                 const isSelected = selectedTable === table;
+                const isReady = draft?.kitchenStatus === 'READY';
+                const isPreparing = draft?.kitchenStatus === 'PREPARING';
                 return (
                   <button
                     key={table}
@@ -511,9 +574,11 @@ export function SalesClient({
                     className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all ${
                       isSelected
                         ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                        : draft
-                          ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        : isReady
+                          ? 'bg-emerald-50 text-emerald-900 border-emerald-400 hover:bg-emerald-100'
+                          : draft
+                            ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
                     <span>
@@ -523,6 +588,16 @@ export function SalesClient({
                     {draft && (
                       <span className="ml-1.5 font-mono">
                         • {currencySymbol} {draft.grandTotal.toFixed(0)}
+                      </span>
+                    )}
+                    {isReady && (
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">
+                        ✓ Listo
+                      </span>
+                    )}
+                    {isPreparing && (
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[10px] font-bold">
+                        Preparando
                       </span>
                     )}
                   </button>
@@ -620,7 +695,26 @@ export function SalesClient({
               <div className="space-y-3">
                 <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                   <div>
-                    <h2 className="text-base font-bold">{selectedTable}</h2>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-base font-bold">{selectedTable}</h2>
+                      {activeDraftId && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            kitchenStatus === 'READY'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : kitchenStatus === 'PREPARING'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {kitchenStatus === 'READY'
+                            ? '✓ LISTO'
+                            : kitchenStatus === 'PREPARING'
+                              ? 'PREPARANDO'
+                              : 'PENDIENTE'}
+                        </span>
+                      )}
+                    </div>
                     <span className="text-xs text-slate-500">
                       {activeDraftId ? 'Cuenta abierta guardada' : 'Nuevo pedido'}
                     </span>

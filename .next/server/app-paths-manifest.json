@@ -1,7 +1,5 @@
 {
+  "/page": "app/page.js",
   "/(auth)/login/page": "app/(auth)/login/page.js",
-  "/(tenant)/[tenantSlug]/settings/page": "app/(tenant)/[tenantSlug]/settings/page.js",
-  "/(tenant)/[tenantSlug]/dashboard/page": "app/(tenant)/[tenantSlug]/dashboard/page.js",
-  "/(tenant)/[tenantSlug]/kitchen/page": "app/(tenant)/[tenantSlug]/kitchen/page.js",
-  "/(tenant)/[tenantSlug]/sales/page": "app/(tenant)/[tenantSlug]/sales/page.js"
+  "/(auth)/forgot-password/page": "app/(auth)/forgot-password/page.js"
 }

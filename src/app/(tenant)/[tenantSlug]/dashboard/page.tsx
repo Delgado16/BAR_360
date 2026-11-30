@@ -1,6 +1,7 @@
 import React from 'react';
 import { ensureTenantWorkspace } from '@/infrastructure/database/tenant-bootstrap';
 import { IntelligencePostgresService } from '@/application/services/intelligence-pg.service';
+import { DashboardChartsClient } from '@/components/modules/dashboard-charts-client';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,10 @@ export default async function EnterpriseDashboardPage({
   const { tenantSlug } = await params;
   const tenant = await ensureTenantWorkspace(tenantSlug);
   const sym = tenant.settings?.currencySymbol ?? 'C$';
-  const d = await intelligenceService.getEnterpriseDashboard(tenant.id);
+  const [d, chartsData] = await Promise.all([
+    intelligenceService.getEnterpriseDashboard(tenant.id),
+    intelligenceService.getDashboardCharts(tenant.id),
+  ]);
 
   const kpiCards = [
     { label: 'Ventas del Día Seleccionado', value: `${sym} ${d.selectedDaySales.toFixed(2)}`, sub: d.selectedDateStr },
@@ -68,6 +72,8 @@ export default async function EnterpriseDashboardPage({
           </div>
         ))}
       </div>
+
+      <DashboardChartsClient currencySymbol={sym} data={chartsData} />
     </div>
   );
 }

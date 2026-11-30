@@ -43,6 +43,7 @@ export interface ActionResult {
   ok: boolean;
   message: string;
   saleNumber?: string;
+  draftId?: string;
 }
 
 export async function createProductAction(
@@ -573,6 +574,7 @@ export async function createPosSaleAction(
     const sale = await salesPgService.confirmSale(ctx, payload);
 
     revalidatePath(`/${tenantSlug}/sales`);
+    revalidatePath(`/${tenantSlug}/kitchen`);
     revalidatePath(`/${tenantSlug}/inventory`);
     revalidatePath(`/${tenantSlug}/dashboard`);
     revalidatePath(`/${tenantSlug}/cash`);
@@ -614,6 +616,7 @@ export async function saveTableDraftAction(
     revalidatePath(`/${tenantSlug}/kitchen`);
     return {
       ok: true,
+      draftId: draft.id,
       message: `Cuenta de ${draft.documentNumber} guardada abierta (${Number(draft.grandTotal).toFixed(2)}).`,
     };
   } catch (err) {
@@ -1070,6 +1073,7 @@ export async function createTenantUserAction(
     const tenant = await ensureTenantWorkspace(tenantSlug);
     const fullName = String(formData.get('fullName') ?? '').trim();
     const email = String(formData.get('email') ?? '').trim().toLowerCase();
+    const phone = String(formData.get('phone') ?? '').trim() || null;
     const password = String(formData.get('password') ?? '');
     const roleChoice = String(formData.get('roleChoice') ?? 'CASHIER_SELLER');
 
@@ -1147,6 +1151,7 @@ export async function createTenantUserAction(
           where: { email },
           update: {
             fullName,
+            phone,
             supabaseAuthId,
             isActive: true,
           },
@@ -1154,6 +1159,7 @@ export async function createTenantUserAction(
             supabaseAuthId,
             email,
             fullName,
+            phone,
             platformRole: 'USER',
             isActive: true,
           },
@@ -1220,10 +1226,15 @@ export async function updateTenantUserAction(
   try {
     const tenant = await ensureTenantWorkspace(tenantSlug);
     const fullName = String(formData.get('fullName') ?? '').trim();
+    const phone = String(formData.get('phone') ?? '').trim() || null;
+    const newPassword = String(formData.get('newPassword') ?? '');
     const roleChoice = String(formData.get('roleChoice') ?? 'CASHIER_SELLER');
 
     if (!fullName) {
       return { ok: false, message: 'El nombre completo es obligatorio.' };
+    }
+    if (newPassword && newPassword.length < 6) {
+      return { ok: false, message: 'La nueva contraseña debe tener al menos 6 caracteres.' };
     }
 
     const membership = await prisma.tenantMembership.findFirst({
@@ -1234,12 +1245,49 @@ export async function updateTenantUserAction(
       return { ok: false, message: 'Usuario no encontrado en esta empresa.' };
     }
 
+    let passwordUpdated = false;
+    if (newPassword) {
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+      const isRealServiceKey =
+        Boolean(serviceRoleKey) &&
+        serviceRoleKey !== anonKey &&
+        !serviceRoleKey!.startsWith('sb_publishable_');
+
+      if (!supabaseUrl || !isRealServiceKey || !serviceRoleKey) {
+        return {
+          ok: false,
+          message:
+            'Para restablecer contraseñas desde el administrador debes configurar SUPABASE_SERVICE_ROLE_KEY en .env.',
+        };
+      }
+      if (!membership.user.supabaseAuthId) {
+        return {
+          ok: false,
+          message: 'Este usuario no tiene un ID de autenticación en Supabase vinculado.',
+        };
+      }
+
+      const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error: pwdErr } = await adminClient.auth.admin.updateUserById(
+        membership.user.supabaseAuthId,
+        { password: newPassword },
+      );
+      if (pwdErr) {
+        return { ok: false, message: `Error al actualizar contraseña: ${pwdErr.message}` };
+      }
+      passwordUpdated = true;
+    }
+
     const roleMeta = resolveTenantRoleMeta(roleChoice);
 
     await prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: membership.userId },
-        data: { fullName },
+        data: { fullName, phone },
       });
 
       let role = await tx.role.findFirst({
@@ -1268,7 +1316,12 @@ export async function updateTenantUserAction(
     });
 
     revalidatePath(`/${tenantSlug}/users`);
-    return { ok: true, message: `Usuario ${fullName} actualizado (${roleMeta.name}).` };
+    return {
+      ok: true,
+      message: passwordUpdated
+        ? `Usuario ${fullName} actualizado (${roleMeta.name}) y contraseña restablecida.`
+        : `Usuario ${fullName} actualizado (${roleMeta.name}).`,
+    };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : 'Error al actualizar usuario' };
   }

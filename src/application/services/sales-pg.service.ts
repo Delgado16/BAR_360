@@ -213,7 +213,16 @@ export class SalesPostgresService {
         ? await tx.sale.findFirst({
             where: { id: input.draftSaleId, tenantId: ctx.tenantId, status: 'DRAFT' },
           })
-        : null;
+        : input.tableName
+          ? await tx.sale.findFirst({
+              where: {
+                tenantId: ctx.tenantId,
+                documentNumber: input.tableName,
+                status: 'DRAFT',
+              },
+              orderBy: { updatedAt: 'desc' },
+            })
+          : null;
 
       const saleNumber = existingDraft?.saleNumber ?? `VTA-${String(count + 1).padStart(4, '0')}`;
       const effectiveCreditDays =

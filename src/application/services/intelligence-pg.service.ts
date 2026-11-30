@@ -4,6 +4,57 @@ import { evaluateAll31ReconciliationControls } from '@/domain/calculations/recon
 import { type AuthenticatedTenantContext, assertTenantAccessAndPermission } from '@/domain/policies/rbac.policy';
 import { FinancePostgresService } from './finance-pg.service';
 
+const MONTH_LABELS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+export interface DashboardChartsData {
+  year: number;
+  month: number;
+  monthlyPerformance: Array<{
+    month: number;
+    label: string;
+    netSales: number;
+    cogs: number;
+    grossProfit: number;
+    opEx: number;
+    netOperatingProfit: number;
+  }>;
+  dailySales: Array<{
+    day: string;
+    netSales: number;
+    grandTotal: number;
+    salesCount: number;
+  }>;
+  cashFlowMonthly: Array<{
+    month: number;
+    label: string;
+    inflows: number;
+    outflows: number;
+    netFlow: number;
+  }>;
+  topProducts: Array<{
+    sku: string;
+    name: string;
+    revenue: number;
+    quantity: number;
+    grossProfit: number;
+  }>;
+  expensesByCategory: Array<{
+    name: string;
+    amount: number;
+  }>;
+  paymentSplit: {
+    cashSales: number;
+    creditSales: number;
+    cashCount: number;
+    creditCount: number;
+  };
+  accountBalances: Array<{
+    name: string;
+    type: string;
+    balance: number;
+  }>;
+}
+
 export class IntelligencePostgresService {
   private readonly financeService = new FinancePostgresService();
 
@@ -519,5 +570,169 @@ export class IntelligencePostgresService {
     });
 
     return { runId: run.id, okCount, reviewCount, alertCount, overallState, controls };
+  }
+
+  public async getDashboardCharts(tenantId: string): Promise<DashboardChartsData> {
+    const settings = await prisma.businessSettings.findUnique({ where: { tenantId } });
+    const year = settings?.operatingYear ?? 2026;
+    const month = settings?.analysisMonth ?? 11;
+
+    const [sales, expenses, saleItems, cashFlowReport, accountBalances] = await Promise.all([
+      prisma.sale.findMany({
+        where: { tenantId, status: 'CONFIRMED', operatingYear: year },
+        select: {
+          date: true,
+          operatingMonth: true,
+          paymentCondition: true,
+          netSubtotal: true,
+          grandTotal: true,
+          costTotal: true,
+        },
+      }),
+      prisma.operatingExpense.findMany({
+        where: { tenantId, status: 'CONFIRMED', operatingYear: year },
+        select: {
+          operatingMonth: true,
+          incomeStatementAmount: true,
+          category: { select: { name: true } },
+        },
+      }),
+      prisma.saleItem.findMany({
+        where: {
+          tenantId,
+          sale: { tenantId, status: 'CONFIRMED', operatingYear: year, operatingMonth: month },
+        },
+        select: {
+          quantity: true,
+          netSubtotal: true,
+          grossProfit: true,
+          product: { select: { sku: true, name: true } },
+        },
+      }),
+      this.getCashFlowReport(tenantId, year),
+      this.financeService.listAccountBalances(tenantId),
+    ]);
+
+    const monthlyPerformance = MONTH_LABELS.map((label, idx) => {
+      const m = idx + 1;
+      const mSales = sales.filter((s) => s.operatingMonth === m);
+      const mExpenses = expenses.filter((e) => e.operatingMonth === m);
+
+      const netSales = excelRound(
+        mSales.reduce((sum, s) => sum + Number(s.netSubtotal), 0),
+        2,
+      );
+      const cogs = excelRound(
+        mSales.reduce((sum, s) => sum + Number(s.costTotal), 0),
+        2,
+      );
+      const grossProfit = excelRound(netSales - cogs, 2);
+      const opEx = excelRound(
+        mExpenses.reduce((sum, e) => sum + Number(e.incomeStatementAmount), 0),
+        2,
+      );
+      const netOperatingProfit = excelRound(grossProfit - opEx, 2);
+
+      return { month: m, label, netSales, cogs, grossProfit, opEx, netOperatingProfit };
+    });
+
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const dailyMap = new Map<number, { netSales: number; grandTotal: number; salesCount: number }>();
+    for (let d = 1; d <= daysInMonth; d++) {
+      dailyMap.set(d, { netSales: 0, grandTotal: 0, salesCount: 0 });
+    }
+
+    const monthSales = sales.filter((s) => s.operatingMonth === month);
+    let cashSales = 0;
+    let creditSales = 0;
+    let cashCount = 0;
+    let creditCount = 0;
+
+    for (const s of monthSales) {
+      const dayNum = s.date.getUTCDate();
+      const entry = dailyMap.get(dayNum);
+      const net = Number(s.netSubtotal);
+      const grand = Number(s.grandTotal);
+      if (entry) {
+        entry.netSales = excelRound(entry.netSales + net, 2);
+        entry.grandTotal = excelRound(entry.grandTotal + grand, 2);
+        entry.salesCount += 1;
+      }
+
+      if (s.paymentCondition === 'CASH') {
+        cashSales = excelRound(cashSales + net, 2);
+        cashCount += 1;
+      } else {
+        creditSales = excelRound(creditSales + net, 2);
+        creditCount += 1;
+      }
+    }
+
+    const dailySales = Array.from(dailyMap.entries()).map(([d, v]) => ({
+      day: String(d).padStart(2, '0'),
+      netSales: v.netSales,
+      grandTotal: v.grandTotal,
+      salesCount: v.salesCount,
+    }));
+
+    const cashFlowMonthly = cashFlowReport.months.map((m) => ({
+      month: m.month,
+      label: MONTH_LABELS[m.month - 1] ?? `M${m.month}`,
+      inflows: m.inflows,
+      outflows: m.outflows,
+      netFlow: m.netFlow,
+    }));
+
+    const productMap = new Map<
+      string,
+      { sku: string; name: string; revenue: number; quantity: number; grossProfit: number }
+    >();
+    for (const item of saleItems) {
+      const key = item.product.sku;
+      const existing = productMap.get(key) ?? {
+        sku: item.product.sku,
+        name: item.product.name,
+        revenue: 0,
+        quantity: 0,
+        grossProfit: 0,
+      };
+      existing.revenue = excelRound(existing.revenue + Number(item.netSubtotal), 2);
+      existing.quantity = excelRound(existing.quantity + Number(item.quantity), 2);
+      existing.grossProfit = excelRound(existing.grossProfit + Number(item.grossProfit), 2);
+      productMap.set(key, existing);
+    }
+
+    const topProducts = Array.from(productMap.values())
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 7);
+
+    const expenseCatMap = new Map<string, number>();
+    for (const e of expenses) {
+      if (e.operatingMonth !== month) continue;
+      const catName = e.category?.name ?? 'Sin categoría';
+      expenseCatMap.set(
+        catName,
+        excelRound((expenseCatMap.get(catName) ?? 0) + Number(e.incomeStatementAmount), 2),
+      );
+    }
+    const expensesByCategory = Array.from(expenseCatMap.entries())
+      .map(([name, amount]) => ({ name, amount }))
+      .sort((a, b) => b.amount - a.amount);
+
+    return {
+      year,
+      month,
+      monthlyPerformance,
+      dailySales,
+      cashFlowMonthly,
+      topProducts,
+      expensesByCategory,
+      paymentSplit: { cashSales, creditSales, cashCount, creditCount },
+      accountBalances: accountBalances.map((a) => ({
+        name: a.name,
+        type: a.type,
+        balance: excelRound(a.currentBalance, 2),
+      })),
+    };
   }
 }
