@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getPublicOrigin, redirectWithPublicOrigin } from '@/infrastructure/auth/redirect-url';
 
 export async function POST(request: Request) {
   const formData = await request.formData();
@@ -9,20 +9,21 @@ export async function POST(request: Request) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.redirect(new URL('/forgot-password?error=missing_supabase_env', request.url));
+    return redirectWithPublicOrigin('/forgot-password?error=missing_supabase_env', request);
   }
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey);
-  const origin = new URL(request.url).origin;
+  const origin = getPublicOrigin(request);
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
     redirectTo: `${origin}/login`,
   });
 
   if (error) {
-    return NextResponse.redirect(
-      new URL(`/forgot-password?error=${encodeURIComponent(error.message)}`, request.url),
+    return redirectWithPublicOrigin(
+      `/forgot-password?error=${encodeURIComponent(error.message)}`,
+      request,
     );
   }
 
-  return NextResponse.redirect(new URL('/login?reset_sent=1', request.url));
+  return redirectWithPublicOrigin('/login?reset_sent=1', request);
 }

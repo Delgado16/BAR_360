@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { prisma } from '@/infrastructure/database/prisma-client';
+import { redirectWithPublicOrigin } from '@/infrastructure/auth/redirect-url';
 
 export async function POST(request: Request) {
   const formData = await request.formData();
@@ -11,15 +11,16 @@ export async function POST(request: Request) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.redirect(new URL('/login?error=missing_supabase_env', request.url));
+    return redirectWithPublicOrigin('/login?error=missing_supabase_env', request);
   }
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey);
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error || !data.session || !data.user) {
-    return NextResponse.redirect(
-      new URL(`/login?error=${encodeURIComponent(error?.message ?? 'invalid_credentials')}`, request.url),
+    return redirectWithPublicOrigin(
+      `/login?error=${encodeURIComponent(error?.message ?? 'invalid_credentials')}`,
+      request,
     );
   }
 
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
     redirectPath = '/fronteras-bar/dashboard';
   }
 
-  const response = NextResponse.redirect(new URL(redirectPath, request.url));
+  const response = redirectWithPublicOrigin(redirectPath, request);
   const cookieOpts = {
     httpOnly: true,
     sameSite: 'lax' as const,

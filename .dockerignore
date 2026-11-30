@@ -1,0 +1,15 @@
+node_modules
+.next
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+tsconfig.tsbuildinfo
+playwright-report
+test-results
+docs
+MI_NEGOCIO_PRO_360_LIMPIO.xlsx

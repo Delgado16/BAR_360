@@ -1,5 +1,5 @@
-import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { redirectWithPublicOrigin } from '@/infrastructure/auth/redirect-url';
 
 export async function POST(request: Request) {
   const formData = await request.formData();
@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.redirect(new URL('/register?error=missing_supabase_env', request.url));
+    return redirectWithPublicOrigin('/register?error=missing_supabase_env', request);
   }
 
   const supabase = createClient(supabaseUrl, supabaseAnonKey);
@@ -28,10 +28,11 @@ export async function POST(request: Request) {
   });
 
   if (error) {
-    return NextResponse.redirect(
-      new URL(`/register?error=${encodeURIComponent(error.message)}`, request.url),
+    return redirectWithPublicOrigin(
+      `/register?error=${encodeURIComponent(error.message)}`,
+      request,
     );
   }
 
-  return NextResponse.redirect(new URL('/login?registered=1', request.url));
+  return redirectWithPublicOrigin('/login?registered=1', request);
 }

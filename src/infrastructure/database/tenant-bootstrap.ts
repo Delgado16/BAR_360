@@ -1,4 +1,5 @@
 import { prisma } from './prisma-client';
+import { seedFronterasBarMenuIfNeeded } from './bar-menu-seed';
 
 export async function ensureTenantWorkspace(tenantSlug: string) {
   const existing = await prisma.tenant.findUnique({
@@ -6,6 +7,13 @@ export async function ensureTenantWorkspace(tenantSlug: string) {
     include: { settings: true, creditSettings: true },
   });
   if (existing && existing.settings) {
+    if (tenantSlug === 'fronteras-bar') {
+      await seedFronterasBarMenuIfNeeded(
+        existing.id,
+        existing.settings.operatingYear,
+        existing.settings.analysisMonth,
+      );
+    }
     return existing;
   }
 
@@ -132,8 +140,18 @@ export async function ensureTenantWorkspace(tenantSlug: string) {
     return t;
   }, { maxWait: 10000, timeout: 30000 });
 
-  return prisma.tenant.findUniqueOrThrow({
+  const result = await prisma.tenant.findUniqueOrThrow({
     where: { id: tenant.id },
     include: { settings: true, creditSettings: true },
   });
+
+  if (tenantSlug === 'fronteras-bar' && result.settings) {
+    await seedFronterasBarMenuIfNeeded(
+      result.id,
+      result.settings.operatingYear,
+      result.settings.analysisMonth,
+    );
+  }
+
+  return result;
 }

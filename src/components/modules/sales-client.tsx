@@ -16,6 +16,7 @@ import {
   serializeTableOrderMeta,
   type KitchenOrderStatus,
 } from '@/lib/bar-table-meta';
+import { applyCubetazoPromo } from '@/lib/bar-promos';
 
 export interface SaleRow {
   id: string;
@@ -218,7 +219,59 @@ export function SalesClient({
   }
 
   function applyHappyHourDiscount(discountPercent: number) {
-    setCart((prev) => prev.map((item) => ({ ...item, discountPercent })));
+    setCart((prev) =>
+      prev.map((item) => ({
+        ...item,
+        unitPrice: discountPercent === 0 ? item.product.salePrice : item.unitPrice,
+        discountPercent,
+      })),
+    );
+    if (discountPercent === 0) {
+      setFeedback(null);
+    }
+  }
+
+  function handleApplyCubetazoPromo() {
+    const result = applyCubetazoPromo(
+      cart.map((item) => ({
+        ...item,
+        productId: item.product.id,
+        name: item.product.name,
+        categoryName: item.product.categoryName,
+        baseSalePrice: item.product.salePrice,
+      })),
+    );
+
+    if (!result.applied) {
+      setFeedback({ ok: false, message: result.message });
+      return;
+    }
+
+    setCart(
+      result.items.map(({ product, quantity, unitPrice, discountPercent, taxProfileId, itemNote }) => ({
+        product,
+        quantity,
+        unitPrice,
+        discountPercent,
+        taxProfileId,
+        itemNote,
+      })),
+    );
+    setFeedback({ ok: true, message: result.message });
+  }
+
+  function updateLinePrice(productId: string, unitPrice: number) {
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) return;
+    setCart((prev) =>
+      prev.map((item) => (item.product.id === productId ? { ...item, unitPrice } : item)),
+    );
+  }
+
+  function updateLineDiscount(productId: string, discountPercent: number) {
+    if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent >= 100) return;
+    setCart((prev) =>
+      prev.map((item) => (item.product.id === productId ? { ...item, discountPercent } : item)),
+    );
   }
 
   const totals = useMemo(() => {
@@ -572,7 +625,14 @@ export function SalesClient({
                       {activeDraftId ? 'Cuenta abierta guardada' : 'Nuevo pedido'}
                     </span>
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 justify-end">
+                    <button
+                      type="button"
+                      onClick={handleApplyCubetazoPromo}
+                      className="px-2 py-1 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 text-[11px] font-semibold"
+                    >
+                      Cubetazo (x6)
+                    </button>
                     <button
                       type="button"
                       onClick={() => applyHappyHourDiscount(15)}
@@ -654,6 +714,9 @@ export function SalesClient({
                         <div className="flex items-start justify-between gap-2">
                           <div className="text-xs font-semibold">
                             {item.product.name}{' '}
+                            {item.unitPrice < item.product.salePrice && (
+                              <span className="text-amber-700">(Promo)</span>
+                            )}{' '}
                             {item.discountPercent > 0 && (
                               <span className="text-purple-600">(-{item.discountPercent}%)</span>
                             )}
@@ -694,6 +757,31 @@ export function SalesClient({
                               (1 - item.discountPercent / 100)
                             ).toFixed(2)}
                           </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] text-slate-600">
+                          <label className="flex items-center gap-1">
+                            <span>Precio:</span>
+                            <input
+                              type="number"
+                              min={0}
+                              step="0.01"
+                              value={item.unitPrice}
+                              onChange={(e) => updateLinePrice(item.product.id, Number(e.target.value))}
+                              className="w-20 rounded border border-slate-300 px-1.5 py-0.5 font-mono text-[11px]"
+                            />
+                          </label>
+                          <label className="flex items-center gap-1">
+                            <span>Desc %:</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={99}
+                              step="1"
+                              value={item.discountPercent}
+                              onChange={(e) => updateLineDiscount(item.product.id, Number(e.target.value))}
+                              className="w-14 rounded border border-slate-300 px-1.5 py-0.5 font-mono text-[11px]"
+                            />
+                          </label>
                         </div>
                         {isKitchenCategory(item.product.categoryName) && (
                           <input
