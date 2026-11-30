@@ -45,6 +45,7 @@ export default async function KitchenPage({
         sku: i.product.sku,
         name: i.product.name,
         quantity: Number(i.quantity),
+        note: meta.itemNotes[i.productId] ?? '',
       })),
     });
   }

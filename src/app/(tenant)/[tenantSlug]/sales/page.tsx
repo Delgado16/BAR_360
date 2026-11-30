@@ -98,6 +98,7 @@ export default async function SalesAndPosPage({
           tableAlias: meta.alias || null,
           kitchenNote: meta.kitchenNote || '',
           kitchenStatus: meta.kitchenStatus,
+          itemNotes: meta.itemNotes,
           customerId: d.customerId,
           date: d.date.toISOString().slice(0, 10),
           grandTotal: Number(d.grandTotal),

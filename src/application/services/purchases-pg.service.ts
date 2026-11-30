@@ -10,6 +10,7 @@ export interface ConfirmPurchaseInput {
   date: string;
   quantity: number;
   unitCost: number;
+  unitsPerPurchase?: number;
   discountPercentage?: number;
   paymentCondition: 'CASH' | 'CREDIT';
   financialAccountId?: string | null;
@@ -28,6 +29,10 @@ export class PurchasesPostgresService {
     }
     if (input.unitCost < 0) {
       throw new Error('El costo unitario no puede ser negativo.');
+    }
+    const unitsPerPurchase = input.unitsPerPurchase ?? 1;
+    if (!Number.isFinite(unitsPerPurchase) || unitsPerPurchase <= 0) {
+      throw new Error('El factor de conversión (unidades/shots por compra) debe ser mayor a cero.');
     }
 
     const discountPct = input.discountPercentage ?? 0;
@@ -95,6 +100,8 @@ export class PurchasesPostgresService {
       const grandTotal = excelRound(netSubtotal + taxAmount, 2);
       const isNonRecoverable = settings?.taxTreatment === 'NON_RECOVERABLE';
       const inventoryCapitalizedCost = isNonRecoverable ? grandTotal : netSubtotal;
+      const effectiveInventoryQty = excelRound(input.quantity * unitsPerPurchase, 4);
+      const effectiveUnitCost = excelRound(inventoryCapitalizedCost / effectiveInventoryQty, 6);
 
       const count = await tx.purchase.count({ where: { tenantId: ctx.tenantId } });
       const purchaseNumber = `COMP-${String(count + 1).padStart(4, '0')}`;
@@ -127,8 +134,8 @@ export class PurchasesPostgresService {
             create: {
               tenantId: ctx.tenantId,
               productId: product.id,
-              quantity: input.quantity,
-              unitCost: input.unitCost,
+              quantity: effectiveInventoryQty,
+              unitCost: effectiveUnitCost,
               discountPercentage: discountPct,
               taxProfileId: taxProfile.id,
               taxRateSnapshot: taxRate,
@@ -150,8 +157,8 @@ export class PurchasesPostgresService {
           year: operatingYear,
           month: operatingMonth,
           movementType: 'PURCHASE_IN',
-          quantity: input.quantity,
-          unitCost: excelRound(inventoryCapitalizedCost / input.quantity, 6),
+          quantity: effectiveInventoryQty,
+          unitCost: effectiveUnitCost,
           totalCost: inventoryCapitalizedCost,
           sourceType: 'PURCHASE',
           sourceId: purchase.id,

@@ -33,6 +33,9 @@ export function PurchasesClient({
   accounts: Array<{ id: string; name: string }>;
 }) {
   const [showForm, setShowForm] = useState(false);
+  const [qtyInput, setQtyInput] = useState(1);
+  const [costInput, setCostInput] = useState(products[0]?.referenceCost ?? 0);
+  const [factorInput, setFactorInput] = useState(1);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -129,20 +132,23 @@ export function PurchasesClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-600 mb-1">Cantidad *</label>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Cantidad Comprada (botellas/cajas) *
+                  </label>
                   <input
                     name="quantity"
                     type="number"
                     step="0.01"
                     min="0.01"
                     required
-                    defaultValue="10"
+                    value={qtyInput}
+                    onChange={(e) => setQtyInput(Number(e.target.value))}
                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-slate-600 mb-1">
-                    Costo Unitario ({currencySymbol}) *
+                    Costo por Botella/Caja ({currencySymbol}) *
                   </label>
                   <input
                     name="unitCost"
@@ -150,7 +156,23 @@ export function PurchasesClient({
                     step="0.01"
                     min="0"
                     required
-                    defaultValue={products[0]?.referenceCost ?? 0}
+                    value={costInput}
+                    onChange={(e) => setCostInput(Number(e.target.value))}
+                    className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Shots / Unidades por Empaque (1 = normal)
+                  </label>
+                  <input
+                    name="unitsPerPurchase"
+                    type="number"
+                    step="1"
+                    min="1"
+                    required
+                    value={factorInput}
+                    onChange={(e) => setFactorInput(Math.max(1, Number(e.target.value)))}
                     className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
                   />
                 </div>
@@ -204,6 +226,12 @@ export function PurchasesClient({
                   </select>
                 </div>
               </div>
+              {factorInput > 1 && qtyInput > 0 && (
+                <div className="rounded-md bg-blue-50 border border-blue-200 px-3 py-2 text-xs text-blue-800">
+                  Conversión automática: ingresarán <strong>{(qtyInput * factorInput).toFixed(2)} unidades (shots)</strong> al inventario a{' '}
+                  <strong>{currencySymbol} {(costInput / factorInput).toFixed(2)} c/u</strong>.
+                </div>
+              )}
               <div className="flex justify-end gap-3 pt-2">
                 <button
                   type="button"

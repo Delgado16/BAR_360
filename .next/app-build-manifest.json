@@ -31,75 +31,20 @@
       "static/chunks/main-app.js",
       "static/chunks/app/(tenant)/[tenantSlug]/dashboard/page.js"
     ],
-    "/(tenant)/[tenantSlug]/sales/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(tenant)/[tenantSlug]/sales/page.js"
-    ],
     "/(tenant)/[tenantSlug]/settings/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
       "static/chunks/app/(tenant)/[tenantSlug]/settings/page.js"
     ],
-    "/(tenant)/[tenantSlug]/users/page": [
+    "/(tenant)/[tenantSlug]/kitchen/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
-      "static/chunks/app/(tenant)/[tenantSlug]/users/page.js"
+      "static/chunks/app/(tenant)/[tenantSlug]/kitchen/page.js"
     ],
-    "/(platform)/platform/dashboard/page": [
+    "/(tenant)/[tenantSlug]/sales/page": [
       "static/chunks/webpack.js",
       "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/dashboard/page.js"
-    ],
-    "/(platform)/platform/settings/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/settings/page.js"
-    ],
-    "/(platform)/platform/tenants/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/tenants/page.js"
-    ],
-    "/(platform)/platform/users/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/users/page.js"
-    ],
-    "/(platform)/platform/plans/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/plans/page.js"
-    ],
-    "/(platform)/platform/subscriptions/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/subscriptions/page.js"
-    ],
-    "/(platform)/platform/payments/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/payments/page.js"
-    ],
-    "/(platform)/platform/usage/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/usage/page.js"
-    ],
-    "/(platform)/platform/incidents/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/incidents/page.js"
-    ],
-    "/(platform)/platform/audit/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(platform)/platform/audit/page.js"
-    ],
-    "/(tenant)/[tenantSlug]/products/page": [
-      "static/chunks/webpack.js",
-      "static/chunks/main-app.js",
-      "static/chunks/app/(tenant)/[tenantSlug]/products/page.js"
+      "static/chunks/app/(tenant)/[tenantSlug]/sales/page.js"
     ]
   }
 }

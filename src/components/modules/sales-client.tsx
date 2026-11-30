@@ -40,6 +40,7 @@ export interface OpenTableDraft {
   tableAlias: string | null;
   kitchenNote: string;
   kitchenStatus: KitchenOrderStatus;
+  itemNotes: Record<string, string>;
   customerId: string;
   date: string;
   grandTotal: number;
@@ -69,6 +70,7 @@ interface CartItem {
   unitPrice: number;
   discountPercent: number;
   taxProfileId: string;
+  itemNote: string;
 }
 
 const DEFAULT_BAR_TABLES = [
@@ -168,6 +170,7 @@ export function SalesClient({
             unitPrice: line.unitPrice,
             discountPercent: line.discountPercent,
             taxProfileId: line.taxProfileId,
+            itemNote: draft.itemNotes?.[line.productId] ?? '',
           });
         }
       }
@@ -198,6 +201,7 @@ export function SalesClient({
           unitPrice: product.salePrice,
           discountPercent: 0,
           taxProfileId: defaultTaxId,
+          itemNote: '',
         },
       ];
     });
@@ -244,10 +248,14 @@ export function SalesClient({
       return;
     }
     startTransition(async () => {
+      const itemNotes: Record<string, string> = {};
+      for (const c of cart) {
+        if (c.itemNote.trim()) itemNotes[c.product.id] = c.itemNote.trim();
+      }
       const res = await saveTableDraftAction(tenantSlug, {
         draftSaleId: activeDraftId,
         tableName: selectedTable,
-        notes: serializeTableOrderMeta({ alias: tableAlias, kitchenNote, kitchenStatus }),
+        notes: serializeTableOrderMeta({ alias: tableAlias, kitchenNote, kitchenStatus, itemNotes }),
         customerId,
         date,
         lines: cart.map((c) => ({
@@ -269,10 +277,14 @@ export function SalesClient({
     }
     const idempotencyKey = `pos-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     startTransition(async () => {
+      const itemNotes: Record<string, string> = {};
+      for (const c of cart) {
+        if (c.itemNote.trim()) itemNotes[c.product.id] = c.itemNote.trim();
+      }
       const res = await createPosSaleAction(tenantSlug, {
         draftSaleId: activeDraftId,
         tableName: selectedTable === 'Barra / Directo' ? null : selectedTable,
-        notes: serializeTableOrderMeta({ alias: tableAlias, kitchenNote, kitchenStatus }),
+        notes: serializeTableOrderMeta({ alias: tableAlias, kitchenNote, kitchenStatus, itemNotes }),
         customerId,
         date,
         paymentCondition,
@@ -683,6 +695,23 @@ export function SalesClient({
                             ).toFixed(2)}
                           </span>
                         </div>
+                        {isKitchenCategory(item.product.categoryName) && (
+                          <input
+                            type="text"
+                            value={item.itemNote}
+                            onChange={(e) =>
+                              setCart((prev) =>
+                                prev.map((x) =>
+                                  x.product.id === item.product.id
+                                    ? { ...x, itemNote: e.target.value }
+                                    : x,
+                                ),
+                              )
+                            }
+                            placeholder="Obs. cocina: ej. sin salsa picante, bien cocidas..."
+                            className="w-full rounded border border-amber-300 bg-amber-50/70 px-2 py-1 text-[11px] text-amber-950 placeholder:text-amber-700/60"
+                          />
+                        )}
                       </div>
                     ))
                   )}

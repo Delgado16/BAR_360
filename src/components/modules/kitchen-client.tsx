@@ -16,6 +16,7 @@ export interface KitchenOrderCard {
     sku: string;
     name: string;
     quantity: number;
+    note?: string;
   }>;
 }
 
@@ -117,12 +118,19 @@ export function KitchenClient({
                   {order.items.map((item, idx) => (
                     <li
                       key={`${item.sku}-${idx}`}
-                      className="flex items-center justify-between text-sm font-semibold border-b border-dotted border-slate-200 pb-1.5"
+                      className="border-b border-dotted border-slate-200 pb-1.5"
                     >
-                      <span>{item.name}</span>
-                      <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-xs">
-                        x{item.quantity}
-                      </span>
+                      <div className="flex items-center justify-between text-sm font-semibold">
+                        <span>{item.name}</span>
+                        <span className="px-2 py-0.5 rounded bg-slate-900 text-white font-mono text-xs">
+                          x{item.quantity}
+                        </span>
+                      </div>
+                      {item.note && (
+                        <div className="mt-1 text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5">
+                          ↳ {item.note}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -240,10 +248,17 @@ export function KitchenClient({
                       NOTA: {printOrder.kitchenNote}
                     </div>
                   )}
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     {printOrder.items.map((item, idx) => (
-                      <div key={idx} className="font-bold text-sm">
-                        {item.quantity} x {item.name}
+                      <div key={idx}>
+                        <div className="font-bold text-sm">
+                          {item.quantity} x {item.name}
+                        </div>
+                        {item.note && (
+                          <div className="text-[11px] font-semibold pl-2">
+                            * {item.note}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

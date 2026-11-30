@@ -96,6 +96,7 @@ export async function ensureTenantWorkspace(tenantSlug: string) {
         data: [
           { tenantId: t.id, name: 'Unidad', abbreviation: 'u' },
           { tenantId: t.id, name: 'Botella', abbreviation: 'bot' },
+          { tenantId: t.id, name: 'Shot', abbreviation: 'shot' },
           { tenantId: t.id, name: 'Caja', abbreviation: 'cja' },
           { tenantId: t.id, name: 'Servicio', abbreviation: 'srv' },
         ],

@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { createClient } from '@supabase/supabase-js';
 import { prisma } from '@/infrastructure/database/prisma-client';
 import { ensureTenantWorkspace } from '@/infrastructure/database/tenant-bootstrap';
@@ -8,7 +9,12 @@ import { PurchasesPostgresService } from '@/application/services/purchases-pg.se
 import { SalesPostgresService } from '@/application/services/sales-pg.service';
 import { FinancePostgresService } from '@/application/services/finance-pg.service';
 import { IntelligencePostgresService } from '@/application/services/intelligence-pg.service';
-import { type AuthenticatedTenantContext } from '@/domain/policies/rbac.policy';
+import { BackupPostgresService } from '@/application/services/backup-pg.service';
+import {
+  type AuthenticatedTenantContext,
+  type RoleCodeType,
+  hasPermission,
+} from '@/domain/policies/rbac.policy';
 import {
   parseTableOrderMeta,
   serializeTableOrderMeta,
@@ -19,6 +25,7 @@ const purchasesPgService = new PurchasesPostgresService();
 const salesPgService = new SalesPostgresService();
 const financePgService = new FinancePostgresService();
 const intelligencePgService = new IntelligencePostgresService();
+const backupPgService = new BackupPostgresService();
 
 function buildWorkspaceContext(tenant: { id: string; slug: string; status: 'ACTIVE' | 'SUSPENDED' | 'TRIAL_EXPIRED' | 'ARCHIVED' }): AuthenticatedTenantContext {
   return {
@@ -190,6 +197,7 @@ export async function createPurchaseAction(
     const paymentCondition = String(formData.get('paymentCondition') ?? 'CASH') === 'CREDIT' ? 'CREDIT' : 'CASH';
     const quantity = Number(formData.get('quantity') ?? 0);
     const unitCost = Number(formData.get('unitCost') ?? 0);
+    const unitsPerPurchase = Number(formData.get('unitsPerPurchase') ?? 1) || 1;
     const discountPercentage = Number(formData.get('discountPercentage') ?? 0) / 100;
     const documentReference = String(formData.get('documentReference') ?? '').trim() || null;
     const date = String(formData.get('date') ?? new Date().toISOString().slice(0, 10));
@@ -201,6 +209,7 @@ export async function createPurchaseAction(
       date,
       quantity,
       unitCost,
+      unitsPerPurchase,
       discountPercentage,
       paymentCondition,
       financialAccountId,
@@ -380,6 +389,12 @@ export async function seedBarCatalogAction(tenantSlug: string): Promise<ActionRe
       skipDuplicates: true,
     });
 
+    await prisma.unitOfMeasure.upsert({
+      where: { tenantId_name: { tenantId: tenant.id, name: 'Shot' } },
+      update: {},
+      create: { tenantId: tenant.id, name: 'Shot', abbreviation: 'shot' },
+    });
+
     const [categories, units] = await Promise.all([
       prisma.productCategory.findMany({ where: { tenantId: tenant.id } }),
       prisma.unitOfMeasure.findMany({ where: { tenantId: tenant.id } }),
@@ -400,6 +415,16 @@ export async function seedBarCatalogAction(tenantSlug: string): Promise<ActionRe
         salePrice: 95,
         referenceCost: 60,
         minimumStock: 24,
+      },
+      {
+        sku: 'BAR-SHOT-TEQ',
+        name: 'Shot Tequila José Cuervo',
+        categoryId: catByName('Cervezas y Licores'),
+        unitId: unitByName('Shot'),
+        type: 'PRODUCT' as const,
+        salePrice: 80,
+        referenceCost: 28.13,
+        minimumStock: 16,
       },
       {
         sku: 'BAR-CUB6',
@@ -694,6 +719,57 @@ export async function updateBusinessSettingsAction(
     return { ok: true, message: 'Configuración guardada en PostgreSQL.' };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : 'Error al guardar configuración' };
+  }
+}
+
+export interface BackupActionResult {
+  ok: boolean;
+  message: string;
+  filename?: string;
+  content?: string;
+  stats?: {
+    tableCount: number;
+    totalRecords: number;
+    exportedAt: string;
+  };
+}
+
+export async function exportTenantBackupAction(
+  tenantSlug: string,
+): Promise<BackupActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const cookieStore = await cookies();
+    const roleCode = (cookieStore.get('mnp360_role_code')?.value ?? 'TENANT_OWNER') as RoleCodeType;
+    const ctx: AuthenticatedTenantContext = {
+      ...buildWorkspaceContext(tenant),
+      roleCode,
+    };
+
+    if (!hasPermission(ctx, 'tenant_settings', 'EXPORT')) {
+      return {
+        ok: false,
+        message: 'No tienes permisos para exportar respaldos de la base de datos.',
+      };
+    }
+
+    const backup = await backupPgService.generateTenantBackup(tenant.id);
+    return {
+      ok: true,
+      message: `Respaldo generado: ${backup.metadata.totalRecords} registros en ${backup.metadata.tableCount} tablas.`,
+      filename: backup.filename,
+      content: backup.content,
+      stats: {
+        tableCount: backup.metadata.tableCount,
+        totalRecords: backup.metadata.totalRecords,
+        exportedAt: backup.metadata.exportedAt,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Error al generar respaldo de la base de datos.',
+    };
   }
 }
 
