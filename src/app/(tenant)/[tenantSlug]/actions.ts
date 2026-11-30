@@ -96,6 +96,103 @@ export async function createProductAction(
   }
 }
 
+export async function updateProductAction(
+  tenantSlug: string,
+  productId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const existing = await prisma.product.findFirst({
+      where: { id: productId, tenantId: tenant.id },
+    });
+    if (!existing) {
+      return { ok: false, message: 'Producto no encontrado en esta empresa.' };
+    }
+
+    const sku = String(formData.get('sku') ?? '').trim().toUpperCase();
+    const name = String(formData.get('name') ?? '').trim();
+    const description = String(formData.get('description') ?? '').trim() || null;
+    const categoryId = String(formData.get('categoryId') ?? '').trim();
+    const unitId = String(formData.get('unitId') ?? '').trim();
+    const type = String(formData.get('type') ?? 'PRODUCT') === 'SERVICE' ? 'SERVICE' : 'PRODUCT';
+    const salePrice = Number(formData.get('salePrice') ?? 0);
+    const referenceCost = Number(formData.get('referenceCost') ?? 0);
+    const minimumStock = type === 'SERVICE' ? 0 : Number(formData.get('minimumStock') ?? 0);
+    const preferredSupplierId = String(formData.get('preferredSupplierId') ?? '').trim() || null;
+
+    if (!sku || !name || !categoryId || !unitId) {
+      return { ok: false, message: 'SKU, nombre, categoría y unidad son obligatorios.' };
+    }
+    if (!Number.isFinite(salePrice) || salePrice < 0 || !Number.isFinite(referenceCost) || referenceCost < 0) {
+      return { ok: false, message: 'Precio y costo deben ser valores numéricos válidos >= 0.' };
+    }
+
+    await prisma.product.update({
+      where: { id: existing.id },
+      data: {
+        sku,
+        name,
+        description,
+        categoryId,
+        unitId,
+        type,
+        salePrice,
+        referenceCost,
+        minimumStock,
+        preferredSupplierId,
+      },
+    });
+
+    revalidatePath(`/${tenantSlug}/products`);
+    revalidatePath(`/${tenantSlug}/sales`);
+    revalidatePath(`/${tenantSlug}/purchases`);
+    revalidatePath(`/${tenantSlug}/inventory`);
+    return { ok: true, message: `Producto ${sku} actualizado correctamente.` };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error al actualizar producto';
+    if (msg.includes('Unique constraint')) {
+      return { ok: false, message: 'Ya existe otro producto con ese SKU en esta empresa.' };
+    }
+    return { ok: false, message: msg };
+  }
+}
+
+export async function toggleProductStatusAction(
+  tenantSlug: string,
+  productId: string,
+  nextStatus: 'ACTIVE' | 'INACTIVE',
+): Promise<ActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const existing = await prisma.product.findFirst({
+      where: { id: productId, tenantId: tenant.id },
+    });
+    if (!existing) {
+      return { ok: false, message: 'Producto no encontrado en esta empresa.' };
+    }
+
+    await prisma.product.update({
+      where: { id: existing.id },
+      data: { status: nextStatus },
+    });
+
+    revalidatePath(`/${tenantSlug}/products`);
+    revalidatePath(`/${tenantSlug}/sales`);
+    revalidatePath(`/${tenantSlug}/purchases`);
+    revalidatePath(`/${tenantSlug}/inventory`);
+    return {
+      ok: true,
+      message: `Producto ${existing.sku} ${nextStatus === 'ACTIVE' ? 'habilitado' : 'inhabilitado'} correctamente.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Error al cambiar estado del producto',
+    };
+  }
+}
+
 export async function createCustomerAction(
   tenantSlug: string,
   formData: FormData,
@@ -136,6 +233,97 @@ export async function createCustomerAction(
       return { ok: false, message: 'Ya existe un cliente con ese código o nombre.' };
     }
     return { ok: false, message: msg };
+  }
+}
+
+export async function updateCustomerAction(
+  tenantSlug: string,
+  customerId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const existing = await prisma.customer.findFirst({
+      where: { id: customerId, tenantId: tenant.id },
+    });
+    if (!existing) {
+      return { ok: false, message: 'Cliente no encontrado en esta empresa.' };
+    }
+
+    const name = String(formData.get('name') ?? '').trim();
+    const codeInput = String(formData.get('code') ?? '').trim().toUpperCase();
+    const code = codeInput || existing.code;
+    const phone = String(formData.get('phone') ?? '').trim() || null;
+    const email = String(formData.get('email') ?? '').trim() || null;
+    const creditDaysRaw = String(formData.get('creditDays') ?? '').trim();
+    const creditDays = creditDaysRaw ? Number(creditDaysRaw) : null;
+
+    if (!name) {
+      return { ok: false, message: 'El nombre del cliente es obligatorio.' };
+    }
+    if (creditDays !== null && (!Number.isFinite(creditDays) || creditDays < 0)) {
+      return { ok: false, message: 'Los días de crédito deben ser un número válido >= 0.' };
+    }
+
+    await prisma.customer.update({
+      where: { id: existing.id },
+      data: {
+        code,
+        name,
+        phone,
+        email,
+        creditDays,
+      },
+    });
+
+    revalidatePath(`/${tenantSlug}/customers`);
+    revalidatePath(`/${tenantSlug}/sales`);
+    return { ok: true, message: `Cliente ${name} (${code}) actualizado.` };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error al actualizar cliente';
+    if (msg.includes('Unique constraint')) {
+      return { ok: false, message: 'Ya existe otro cliente con ese código o nombre.' };
+    }
+    return { ok: false, message: msg };
+  }
+}
+
+export async function toggleCustomerStatusAction(
+  tenantSlug: string,
+  customerId: string,
+  nextStatus: 'ACTIVE' | 'INACTIVE',
+): Promise<ActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const existing = await prisma.customer.findFirst({
+      where: { id: customerId, tenantId: tenant.id },
+    });
+    if (!existing) {
+      return { ok: false, message: 'Cliente no encontrado en esta empresa.' };
+    }
+    if (nextStatus === 'INACTIVE' && existing.customerType === 'GENERIC') {
+      return {
+        ok: false,
+        message: 'No se puede inactivar el cliente genérico de mostrador porque es requerido por el POS.',
+      };
+    }
+
+    await prisma.customer.update({
+      where: { id: existing.id },
+      data: { status: nextStatus },
+    });
+
+    revalidatePath(`/${tenantSlug}/customers`);
+    revalidatePath(`/${tenantSlug}/sales`);
+    return {
+      ok: true,
+      message: `Cliente ${existing.name} ${nextStatus === 'ACTIVE' ? 'habilitado' : 'inhabilitado'} correctamente.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Error al cambiar estado del cliente',
+    };
   }
 }
 
@@ -180,6 +368,91 @@ export async function createSupplierAction(
       return { ok: false, message: 'Ya existe un proveedor con ese código o nombre.' };
     }
     return { ok: false, message: msg };
+  }
+}
+
+export async function updateSupplierAction(
+  tenantSlug: string,
+  supplierId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const existing = await prisma.supplier.findFirst({
+      where: { id: supplierId, tenantId: tenant.id },
+    });
+    if (!existing) {
+      return { ok: false, message: 'Proveedor no encontrado en esta empresa.' };
+    }
+
+    const name = String(formData.get('name') ?? '').trim();
+    const codeInput = String(formData.get('code') ?? '').trim().toUpperCase();
+    const code = codeInput || existing.code;
+    const contactName = String(formData.get('contactName') ?? '').trim() || null;
+    const phone = String(formData.get('phone') ?? '').trim() || null;
+    const email = String(formData.get('email') ?? '').trim() || null;
+    const suppliedInfo = String(formData.get('suppliedInfo') ?? '').trim() || null;
+
+    if (!name) {
+      return { ok: false, message: 'El nombre del proveedor es obligatorio.' };
+    }
+
+    await prisma.supplier.update({
+      where: { id: existing.id },
+      data: {
+        code,
+        name,
+        contactName,
+        phone,
+        email,
+        suppliedInfo,
+      },
+    });
+
+    revalidatePath(`/${tenantSlug}/suppliers`);
+    revalidatePath(`/${tenantSlug}/purchases`);
+    revalidatePath(`/${tenantSlug}/products`);
+    return { ok: true, message: `Proveedor ${name} (${code}) actualizado.` };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Error al actualizar proveedor';
+    if (msg.includes('Unique constraint')) {
+      return { ok: false, message: 'Ya existe otro proveedor con ese código o nombre.' };
+    }
+    return { ok: false, message: msg };
+  }
+}
+
+export async function toggleSupplierStatusAction(
+  tenantSlug: string,
+  supplierId: string,
+  nextStatus: 'ACTIVE' | 'INACTIVE',
+): Promise<ActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const existing = await prisma.supplier.findFirst({
+      where: { id: supplierId, tenantId: tenant.id },
+    });
+    if (!existing) {
+      return { ok: false, message: 'Proveedor no encontrado en esta empresa.' };
+    }
+
+    await prisma.supplier.update({
+      where: { id: existing.id },
+      data: { status: nextStatus },
+    });
+
+    revalidatePath(`/${tenantSlug}/suppliers`);
+    revalidatePath(`/${tenantSlug}/purchases`);
+    revalidatePath(`/${tenantSlug}/products`);
+    return {
+      ok: true,
+      message: `Proveedor ${existing.name} ${nextStatus === 'ACTIVE' ? 'habilitado' : 'inhabilitado'} correctamente.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Error al cambiar estado del proveedor',
+    };
   }
 }
 
@@ -773,6 +1046,22 @@ export async function exportTenantBackupAction(
   }
 }
 
+function resolveTenantRoleMeta(roleChoice: string) {
+  if (roleChoice === 'KITCHEN') {
+    return { code: 'CUSTOM' as const, name: 'Cocina (Comandas)' };
+  }
+  if (roleChoice === 'TENANT_OWNER') {
+    return { code: 'TENANT_OWNER' as const, name: 'Propietario' };
+  }
+  if (roleChoice === 'INVENTORY_MANAGER') {
+    return { code: 'INVENTORY_MANAGER' as const, name: 'Encargado de Inventario' };
+  }
+  if (roleChoice === 'ACCOUNTANT_FINANCE') {
+    return { code: 'ACCOUNTANT_FINANCE' as const, name: 'Contador / Finanzas' };
+  }
+  return { code: 'CASHIER_SELLER' as const, name: 'Vendedor / Barra' };
+}
+
 export async function createTenantUserAction(
   tenantSlug: string,
   formData: FormData,
@@ -850,16 +1139,7 @@ export async function createTenantUserAction(
       return { ok: false, message: 'Faltan credenciales de Supabase en .env.' };
     }
 
-    const roleMeta =
-      roleChoice === 'KITCHEN'
-        ? { code: 'CUSTOM' as const, name: 'Cocina (Comandas)' }
-        : roleChoice === 'TENANT_OWNER'
-          ? { code: 'TENANT_OWNER' as const, name: 'Propietario' }
-          : roleChoice === 'INVENTORY_MANAGER'
-            ? { code: 'INVENTORY_MANAGER' as const, name: 'Encargado de Inventario' }
-            : roleChoice === 'ACCOUNTANT_FINANCE'
-              ? { code: 'ACCOUNTANT_FINANCE' as const, name: 'Contador / Finanzas' }
-              : { code: 'CASHIER_SELLER' as const, name: 'Vendedor / Barra' };
+    const roleMeta = resolveTenantRoleMeta(roleChoice);
 
     await prisma.$transaction(
       async (tx) => {
@@ -929,5 +1209,100 @@ export async function createTenantUserAction(
     };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : 'Error al crear usuario' };
+  }
+}
+
+export async function updateTenantUserAction(
+  tenantSlug: string,
+  membershipId: string,
+  formData: FormData,
+): Promise<ActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const fullName = String(formData.get('fullName') ?? '').trim();
+    const roleChoice = String(formData.get('roleChoice') ?? 'CASHIER_SELLER');
+
+    if (!fullName) {
+      return { ok: false, message: 'El nombre completo es obligatorio.' };
+    }
+
+    const membership = await prisma.tenantMembership.findFirst({
+      where: { id: membershipId, tenantId: tenant.id },
+      include: { user: true },
+    });
+    if (!membership) {
+      return { ok: false, message: 'Usuario no encontrado en esta empresa.' };
+    }
+
+    const roleMeta = resolveTenantRoleMeta(roleChoice);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: membership.userId },
+        data: { fullName },
+      });
+
+      let role = await tx.role.findFirst({
+        where: {
+          tenantId: tenant.id,
+          code: roleMeta.code,
+          name: roleMeta.name,
+        },
+      });
+
+      if (!role) {
+        role = await tx.role.create({
+          data: {
+            tenantId: tenant.id,
+            code: roleMeta.code,
+            name: roleMeta.name,
+            isSystem: true,
+          },
+        });
+      }
+
+      await tx.tenantMembership.update({
+        where: { id: membership.id },
+        data: { roleId: role.id },
+      });
+    });
+
+    revalidatePath(`/${tenantSlug}/users`);
+    return { ok: true, message: `Usuario ${fullName} actualizado (${roleMeta.name}).` };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : 'Error al actualizar usuario' };
+  }
+}
+
+export async function toggleTenantUserStatusAction(
+  tenantSlug: string,
+  membershipId: string,
+  nextStatus: 'ACTIVE' | 'SUSPENDED',
+): Promise<ActionResult> {
+  try {
+    const tenant = await ensureTenantWorkspace(tenantSlug);
+    const membership = await prisma.tenantMembership.findFirst({
+      where: { id: membershipId, tenantId: tenant.id },
+      include: { user: true },
+    });
+    if (!membership) {
+      return { ok: false, message: 'Usuario no encontrado en esta empresa.' };
+    }
+
+    await prisma.tenantMembership.update({
+      where: { id: membership.id },
+      data: { status: nextStatus },
+    });
+
+    revalidatePath(`/${tenantSlug}/users`);
+    return {
+      ok: true,
+      message: `Usuario ${membership.user.fullName} ${nextStatus === 'ACTIVE' ? 'habilitado' : 'inhabilitado'} correctamente.`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      message: err instanceof Error ? err.message : 'Error al cambiar estado del usuario',
+    };
   }
 }

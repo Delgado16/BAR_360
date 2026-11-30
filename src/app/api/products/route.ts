@@ -95,3 +95,59 @@ export async function POST(request: Request) {
     return apiError(err);
   }
 }
+
+const updateProductSchema = z.object({
+  tenantSlug: z.string().min(1),
+  id: z.string().uuid(),
+  sku: z.string().min(1).max(64).optional(),
+  name: z.string().min(1).max(200).optional(),
+  description: z.string().max(1000).nullable().optional(),
+  categoryId: z.string().uuid().optional(),
+  unitId: z.string().uuid().optional(),
+  type: z.enum(['PRODUCT', 'SERVICE']).optional(),
+  salePrice: z.number().nonnegative().optional(),
+  referenceCost: z.number().nonnegative().optional(),
+  minimumStock: z.number().nonnegative().optional(),
+  preferredSupplierId: z.string().uuid().nullable().optional(),
+  status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+});
+
+export async function PATCH(request: Request) {
+  try {
+    const body = updateProductSchema.parse(await request.json());
+    const ctx = await resolveTenantContext(request, body.tenantSlug);
+    requirePermission(ctx, 'products', 'EDIT');
+    await requireActiveSubscription(ctx.tenantId);
+
+    const existing = await prisma.product.findFirst({
+      where: { id: body.id, tenantId: ctx.tenantId },
+    });
+    if (!existing) {
+      return apiError(new Error('Producto no encontrado en esta empresa.'));
+    }
+
+    const nextType = body.type ?? existing.type;
+    const product = await prisma.product.update({
+      where: { id: existing.id },
+      data: {
+        ...(body.sku !== undefined ? { sku: body.sku.trim().toUpperCase() } : {}),
+        ...(body.name !== undefined ? { name: body.name.trim() } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        ...(body.categoryId !== undefined ? { categoryId: body.categoryId } : {}),
+        ...(body.unitId !== undefined ? { unitId: body.unitId } : {}),
+        ...(body.type !== undefined ? { type: body.type } : {}),
+        ...(body.salePrice !== undefined ? { salePrice: body.salePrice } : {}),
+        ...(body.referenceCost !== undefined ? { referenceCost: body.referenceCost } : {}),
+        ...(body.minimumStock !== undefined || body.type === 'SERVICE'
+          ? { minimumStock: nextType === 'SERVICE' ? 0 : (body.minimumStock ?? existing.minimumStock) }
+          : {}),
+        ...(body.preferredSupplierId !== undefined ? { preferredSupplierId: body.preferredSupplierId } : {}),
+        ...(body.status !== undefined ? { status: body.status } : {}),
+      },
+    });
+
+    return apiSuccess(product);
+  } catch (err) {
+    return apiError(err);
+  }
+}

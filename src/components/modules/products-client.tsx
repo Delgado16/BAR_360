@@ -1,18 +1,25 @@
 'use client';
 
-import React, { useState, useTransition } from 'react';
-import { createProductAction } from '@/app/(tenant)/[tenantSlug]/actions';
+import React, { useRef, useState, useTransition } from 'react';
+import {
+  createProductAction,
+  toggleProductStatusAction,
+  updateProductAction,
+} from '@/app/(tenant)/[tenantSlug]/actions';
 
 export interface ProductRow {
   id: string;
   sku: string;
   name: string;
   description: string | null;
+  categoryId: string;
   categoryName: string;
   type: 'PRODUCT' | 'SERVICE';
+  unitId: string;
   unitName: string;
   salePrice: number;
   referenceCost: number;
+  preferredSupplierId: string | null;
   supplierName: string;
   minimumStock: number;
   status: string;
@@ -36,16 +43,38 @@ export function ProductsClient({
   suppliers,
 }: ProductsClientProps) {
   const [showForm, setShowForm] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<ProductRow | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
   const [isPending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   async function handleSubmit(formData: FormData) {
     startTransition(async () => {
-      const res = await createProductAction(tenantSlug, formData);
+      const res = editingProduct
+        ? await updateProductAction(tenantSlug, editingProduct.id, formData)
+        : await createProductAction(tenantSlug, formData);
       setFeedback(res);
       if (res.ok) {
         setShowForm(false);
+        setEditingProduct(null);
       }
+    });
+  }
+
+  function handleEdit(product: ProductRow) {
+    setFeedback(null);
+    setEditingProduct(product);
+    setShowForm(true);
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  function handleToggleStatus(product: ProductRow) {
+    const nextStatus = product.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
+    startTransition(async () => {
+      const res = await toggleProductStatusAction(tenantSlug, product.id, nextStatus);
+      setFeedback(res);
     });
   }
 
@@ -64,7 +93,13 @@ export function ProductsClient({
           type="button"
           onClick={() => {
             setFeedback(null);
-            setShowForm((prev) => !prev);
+            if (showForm) {
+              setShowForm(false);
+              setEditingProduct(null);
+            } else {
+              setEditingProduct(null);
+              setShowForm(true);
+            }
           }}
           className="inline-flex items-center px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm"
         >
@@ -86,16 +121,21 @@ export function ProductsClient({
 
       {showForm && (
         <form
+          ref={formRef}
+          key={editingProduct?.id ?? 'new'}
           action={handleSubmit}
-          className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4"
+          className="scroll-mt-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4"
         >
-          <h2 className="text-base font-semibold">Registrar Producto o Servicio</h2>
+          <h2 className="text-base font-semibold">
+            {editingProduct ? `Editar Producto: ${editingProduct.sku}` : 'Registrar Producto o Servicio'}
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">SKU *</label>
               <input
                 name="sku"
                 required
+                defaultValue={editingProduct?.sku ?? ''}
                 placeholder="Ej. SKU01"
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
@@ -105,6 +145,7 @@ export function ProductsClient({
               <input
                 name="name"
                 required
+                defaultValue={editingProduct?.name ?? ''}
                 placeholder="Ej. Cerveza Toña 1L"
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
@@ -113,6 +154,7 @@ export function ProductsClient({
               <label className="block text-xs font-medium text-slate-600 mb-1">Tipo *</label>
               <select
                 name="type"
+                defaultValue={editingProduct?.type ?? 'PRODUCT'}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white"
               >
                 <option value="PRODUCT">Producto (Con inventario)</option>
@@ -124,6 +166,7 @@ export function ProductsClient({
               <select
                 name="categoryId"
                 required
+                defaultValue={editingProduct?.categoryId ?? categories[0]?.id ?? ''}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white"
               >
                 {categories.map((c) => (
@@ -138,6 +181,7 @@ export function ProductsClient({
               <select
                 name="unitId"
                 required
+                defaultValue={editingProduct?.unitId ?? units[0]?.id ?? ''}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white"
               >
                 {units.map((u) => (
@@ -153,6 +197,7 @@ export function ProductsClient({
               </label>
               <select
                 name="preferredSupplierId"
+                defaultValue={editingProduct?.preferredSupplierId ?? ''}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm bg-white"
               >
                 <option value="">— Opcional —</option>
@@ -173,7 +218,7 @@ export function ProductsClient({
                 step="0.01"
                 min="0"
                 required
-                defaultValue="0"
+                defaultValue={editingProduct ? String(editingProduct.salePrice) : '0'}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -187,7 +232,7 @@ export function ProductsClient({
                 step="0.01"
                 min="0"
                 required
-                defaultValue="0"
+                defaultValue={editingProduct ? String(editingProduct.referenceCost) : '0'}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -198,7 +243,7 @@ export function ProductsClient({
                 type="number"
                 step="1"
                 min="0"
-                defaultValue="0"
+                defaultValue={editingProduct ? String(editingProduct.minimumStock) : '0'}
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -207,7 +252,10 @@ export function ProductsClient({
           <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
-              onClick={() => setShowForm(false)}
+              onClick={() => {
+                setShowForm(false);
+                setEditingProduct(null);
+              }}
               className="px-4 py-2 rounded-md border border-slate-300 text-sm"
             >
               Cancelar
@@ -217,7 +265,7 @@ export function ProductsClient({
               disabled={isPending}
               className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold disabled:opacity-50"
             >
-              {isPending ? 'Guardando...' : 'Guardar Producto'}
+              {isPending ? 'Guardando...' : editingProduct ? 'Guardar Cambios' : 'Guardar Producto'}
             </button>
           </div>
         </form>
@@ -238,12 +286,13 @@ export function ProductsClient({
                 <th className="px-4 py-3 text-right">Margen Est.</th>
                 <th className="px-4 py-3 text-right">Stock Mín.</th>
                 <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {products.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
+                  <td colSpan={11} className="px-4 py-8 text-center text-slate-500">
                     No hay productos registrados aún. Haz clic en &quot;+ Nuevo Producto / Servicio&quot; para agregar el primero.
                   </td>
                 </tr>
@@ -251,8 +300,14 @@ export function ProductsClient({
                 products.map((p) => {
                   const margin =
                     p.salePrice > 0 ? ((p.salePrice - p.referenceCost) / p.salePrice) * 100 : 0;
+                  const isActive = p.status === 'ACTIVE';
                   return (
-                    <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <tr
+                      key={p.id}
+                      className={`hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
+                        isActive ? '' : 'opacity-65'
+                      }`}
+                    >
                       <td className="px-4 py-3 font-mono font-semibold text-blue-600">{p.sku}</td>
                       <td className="px-4 py-3 font-medium">{p.name}</td>
                       <td className="px-4 py-3">{p.categoryName}</td>
@@ -271,9 +326,39 @@ export function ProductsClient({
                       </td>
                       <td className="px-4 py-3 text-right font-mono">{p.minimumStock}</td>
                       <td className="px-4 py-3">
-                        <span className="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-medium">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+                            isActive
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-slate-200 text-slate-700'
+                          }`}
+                        >
                           {p.status}
                         </span>
+                      </td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleEdit(p)}
+                            className="px-2.5 py-1 rounded border border-slate-300 hover:bg-slate-100 text-xs font-medium disabled:opacity-50"
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleToggleStatus(p)}
+                            className={`px-2.5 py-1 rounded text-xs font-medium disabled:opacity-50 ${
+                              isActive
+                                ? 'border border-amber-300 text-amber-800 hover:bg-amber-50'
+                                : 'border border-emerald-300 text-emerald-800 hover:bg-emerald-50'
+                            }`}
+                          >
+                            {isActive ? 'Inhabilitar' : 'Habilitar'}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
