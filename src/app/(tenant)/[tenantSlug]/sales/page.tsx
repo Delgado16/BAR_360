@@ -14,9 +14,12 @@ export default async function SalesAndPosPage({
   const { tenantSlug } = await params;
   const tenant = await ensureTenantWorkspace(tenantSlug);
   const year = tenant.settings?.operatingYear ?? 2026;
-  const month = tenant.settings?.analysisMonth ?? 11;
+  const analysisMonth = tenant.settings?.analysisMonth ?? 11;
+  const now = new Date();
+  const stockMonth =
+    now.getUTCFullYear() === year ? Math.max(analysisMonth, now.getUTCMonth() + 1) : analysisMonth;
 
-  const [sales, openDrafts, customers, products, monthlyCosts, taxProfiles, paymentMethods, accounts] =
+  const [sales, openDrafts, customers, products, monthlyCosts, openingBalances, taxProfiles, paymentMethods, accounts] =
     await Promise.all([
       prisma.sale.findMany({
         where: { tenantId: tenant.id, status: { not: 'DRAFT' } },
@@ -41,7 +44,11 @@ export default async function SalesAndPosPage({
         orderBy: { name: 'asc' },
       }),
       prisma.inventoryMonthlyCost.findMany({
-        where: { tenantId: tenant.id, year, month },
+        where: { tenantId: tenant.id, year, month: { lte: stockMonth } },
+        orderBy: { month: 'asc' },
+      }),
+      prisma.inventoryOpeningBalance.findMany({
+        where: { tenantId: tenant.id, operatingYear: year },
       }),
       prisma.taxProfile.findMany({
         where: { tenantId: tenant.id, status: 'ACTIVE' },
@@ -57,7 +64,13 @@ export default async function SalesAndPosPage({
       }),
     ]);
 
-  const stockMap = new Map(monthlyCosts.map((c) => [c.productId, Number(c.closingQuantity)]));
+  const stockMap = new Map<string, number>();
+  for (const ob of openingBalances) {
+    stockMap.set(ob.productId, Number(ob.quantity));
+  }
+  for (const c of monthlyCosts) {
+    stockMap.set(c.productId, Number(c.closingQuantity));
+  }
 
   return (
     <SalesClient

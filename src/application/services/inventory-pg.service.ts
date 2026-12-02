@@ -229,6 +229,23 @@ export class InventoryPostgresService {
       };
     }
 
+    const prevMonthly = await tx.inventoryMonthlyCost.findFirst({
+      where: {
+        tenantId,
+        productId,
+        year,
+        month: { lt: month },
+      },
+      orderBy: { month: 'desc' },
+    });
+
+    if (prevMonthly) {
+      return {
+        currentStock: Number(prevMonthly.closingQuantity),
+        weightedAverageCost: Number(prevMonthly.weightedAverageCost),
+      };
+    }
+
     const opening = await tx.inventoryOpeningBalance.findUnique({
       where: {
         tenantId_productId_operatingYear: {
@@ -357,24 +374,63 @@ export class InventoryPostgresService {
   }
 
   public async listInventoryValuation(tenantId: string, year: number, month: number) {
-    const [products, monthlyCosts] = await Promise.all([
+    const [products, monthlyCosts, openingBalances] = await Promise.all([
       prisma.product.findMany({
         where: { tenantId, status: 'ACTIVE' },
         include: { category: true, unit: true },
         orderBy: { sku: 'asc' },
       }),
       prisma.inventoryMonthlyCost.findMany({
-        where: { tenantId, year, month },
+        where: { tenantId, year, month: { lte: month } },
+        orderBy: { month: 'asc' },
+      }),
+      prisma.inventoryOpeningBalance.findMany({
+        where: { tenantId, operatingYear: year },
       }),
     ]);
 
-    const costMap = new Map(monthlyCosts.map((c) => [c.productId, c]));
+    const exactMap = new Map<string, (typeof monthlyCosts)[number]>();
+    const latestMap = new Map<string, (typeof monthlyCosts)[number]>();
+    for (const c of monthlyCosts) {
+      latestMap.set(c.productId, c);
+      if (c.month === month) {
+        exactMap.set(c.productId, c);
+      }
+    }
+    const openingMap = new Map(openingBalances.map((o) => [o.productId, o]));
 
     return products.map((p) => {
-      const mc = costMap.get(p.id);
-      const stock = p.type === 'SERVICE' ? 0 : mc ? Number(mc.closingQuantity) : 0;
-      const avgCost = mc ? Number(mc.weightedAverageCost) : Number(p.referenceCost);
-      const totalVal = p.type === 'SERVICE' ? 0 : mc ? Number(mc.closingValue) : 0;
+      const mc = exactMap.get(p.id);
+      const prevMc = !mc ? latestMap.get(p.id) : undefined;
+      const ob = !mc && !prevMc ? openingMap.get(p.id) : undefined;
+
+      const stock =
+        p.type === 'SERVICE'
+          ? 0
+          : mc
+            ? Number(mc.closingQuantity)
+            : prevMc
+              ? Number(prevMc.closingQuantity)
+              : ob
+                ? Number(ob.quantity)
+                : 0;
+      const avgCost = mc
+        ? Number(mc.weightedAverageCost)
+        : prevMc
+          ? Number(prevMc.weightedAverageCost)
+          : ob && Number(ob.quantity) > 0
+            ? Number(ob.unitCost)
+            : Number(p.referenceCost);
+      const totalVal =
+        p.type === 'SERVICE'
+          ? 0
+          : mc
+            ? Number(mc.closingValue)
+            : prevMc
+              ? Number(prevMc.closingValue)
+              : ob
+                ? Number(ob.totalValue)
+                : 0;
       const minStock = Number(p.minimumStock);
 
       let state: string = 'NORMAL';
@@ -390,7 +446,13 @@ export class InventoryPostgresService {
         categoryName: p.category.name,
         type: p.type,
         unitName: p.unit.name,
-        openingQuantity: mc ? Number(mc.openingQuantity) : 0,
+        openingQuantity: mc
+          ? Number(mc.openingQuantity)
+          : prevMc
+            ? Number(prevMc.closingQuantity)
+            : ob
+              ? Number(ob.quantity)
+              : 0,
         purchasedQuantity: mc ? Number(mc.purchasedQuantity) : 0,
         soldQuantity: mc ? Number(mc.soldQuantity) : 0,
         netAdjustmentsQuantity: mc

@@ -14,7 +14,10 @@ export default async function InventoryPage({
   const { tenantSlug } = await params;
   const tenant = await ensureTenantWorkspace(tenantSlug);
   const year = tenant.settings?.operatingYear ?? 2026;
-  const month = tenant.settings?.analysisMonth ?? 11;
+  const analysisMonth = tenant.settings?.analysisMonth ?? 11;
+  const now = new Date();
+  const month =
+    now.getUTCFullYear() === year ? Math.max(analysisMonth, now.getUTCMonth() + 1) : analysisMonth;
   const currencySymbol = tenant.settings?.currencySymbol ?? 'C$';
 
   const rows = await inventoryService.listInventoryValuation(tenant.id, year, month);
